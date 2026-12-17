@@ -1,0 +1,7 @@
+[Unit]
+Description=Lab clock resync (chrony burst + makestep)
+After=chrony.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/eo-timesync.sh

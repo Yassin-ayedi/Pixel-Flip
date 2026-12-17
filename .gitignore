@@ -1,0 +1,78 @@
+# ==============================
+# Python
+# ==============================
+__pycache__/
+*.py[cod]
+*.pyo
+
+# ==============================
+# Virtual environments
+# ==============================
+.venv/
+.venv312/
+venv/
+env/
+
+# ==============================
+# Environment / secrets
+# ==============================
+.env
+.env.*
+*.key
+*.pem
+*.crt
+secrets/
+credentials/
+
+# ==============================
+# Datasets
+# ==============================
+/data/
+
+# ==============================
+# Models / weights
+# ==============================
+*.pt
+*.pth
+*.ckpt
+*.onnx
+/models/
+
+# ==============================
+# Outputs / generated files
+# ==============================
+/outputs/
+
+# ==============================
+# Jupyter
+# ==============================
+.ipynb_checkpoints/
+
+# ==============================
+# IDE
+# ==============================
+.vscode/
+
+# ==============================
+# OS
+# ==============================
+.DS_Store
+Thumbs.db
+
+# ==============================
+# Temporary files
+# ==============================
+*.tmp
+*.temp
+*.log
+
+.pytest_cache/
+
+# Vagrant lab state
+lab/.vagrant/
+lab/scenarios/*/.last_id
+lab/scenarios/*/.state
+lab/scenarios/*/.lastid
+
+# Phase 2 layer-1 scenes: crops of xBD (CC BY-NC-SA) / fMoW images, rebuilt by src/security/generate_vhr_scenes.py
+src/security/test_data_vhr/

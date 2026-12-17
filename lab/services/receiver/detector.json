@@ -1,0 +1,112 @@
+{
+  "detector": "v5 EncUNet (DINOv3 ConvNeXt-Tiny encoder, UNet decoder)",
+  "model_file": "gdd_convnext_dinov3_v5.pt",
+  "model_sha256": "4ab79cf64182524379fea09c41c043cb96d1e7297b582764e240ff935578e5ec",
+  "calibrated_at": "2026-12-09T14:50:21Z",
+  "levels": {
+    "review": "REVIEW band starts (tiled_256: 5% false alarms on calibration reals; s2_64: fixed 0.25)",
+    "suspect": "SUSPECTED alarm (tiled_256: 2% false alarms on calibration reals; s2_64: fixed 0.30)"
+  },
+  "profiles": {
+    "s2_64": {
+      "match": {
+        "width": 64,
+        "height": 64
+      },
+      "input": "native",
+      "score": "1 - P(authentic)",
+      "review": 0.25,
+      "suspect": 0.3,
+      "calibration": "fixed levels chosen on the false-alarm / recall trade-off of all 22,000 lab tiles never seen in training",
+      "measured_on": "all 22,000 unseen lab tiles (false alarms); phase-1 test forgeries (recall)",
+      "measured": {
+        "review": {
+          "lab_false_alarms": 0.0213,
+          "lab_false_alarms_sealake": 0.1137,
+          "recall_phase1_test": 0.579,
+          "recall_splice": 0.9941,
+          "recall_copy_move": 0.6718,
+          "recall_color_shift": 0.994,
+          "recall_blur": 0.269
+        },
+        "suspect": {
+          "lab_false_alarms": 0.0071,
+          "lab_false_alarms_sealake": 0.0025,
+          "recall_phase1_test": 0.5615,
+          "recall_splice": 0.9941,
+          "recall_copy_move": 0.6534,
+          "recall_color_shift": 0.994,
+          "recall_blur": 0.24
+        }
+      }
+    },
+    "tiled_256": {
+      "input": "tiles256",
+      "score": "split_max = max(mean P(synthetic), max P(edited)) over all 256 px tiles",
+      "review": 0.6608,
+      "suspect": 0.9313,
+      "calibration": "750 GDD validation real images (fMoW, Million-AID, xBD)",
+      "measured_on": "GDD test sets (in-domain, new generators, new places, test edits)",
+      "measured": {
+        "review": {
+          "in_domain": {
+            "false_alarms_by_source": {
+              "fmow": 0.032,
+              "millionaid": 0.12,
+              "xbd": 0.0
+            },
+            "recall": 0.944
+          },
+          "cross_generator": {
+            "false_alarms_by_source": {
+              "fmow": 0.0479,
+              "millionaid": 0.0931,
+              "xbd": 0.003
+            },
+            "recall": 0.951
+          },
+          "cross_domain": {
+            "false_alarms_by_source": {
+              "dota": 0.6096,
+              "inria": 0.0689,
+              "orbitalnet": 0.1742
+            },
+            "recall": 0.951
+          },
+          "localization": {
+            "recall": 0.826
+          }
+        },
+        "suspect": {
+          "in_domain": {
+            "false_alarms_by_source": {
+              "fmow": 0.016,
+              "millionaid": 0.052,
+              "xbd": 0.0
+            },
+            "recall": 0.868
+          },
+          "cross_generator": {
+            "false_alarms_by_source": {
+              "fmow": 0.021,
+              "millionaid": 0.0541,
+              "xbd": 0.0
+            },
+            "recall": 0.812
+          },
+          "cross_domain": {
+            "false_alarms_by_source": {
+              "dota": 0.4234,
+              "inria": 0.024,
+              "orbitalnet": 0.0751
+            },
+            "recall": 0.812
+          },
+          "localization": {
+            "recall": 0.776
+          }
+        }
+      }
+    }
+  }
+}

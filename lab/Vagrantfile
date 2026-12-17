@@ -1,0 +1,99 @@
+# -*- mode: ruby -*-
+# Trust the Pixel - Earth-observation security lab (3 VMs, VirtualBox).
+#
+#   eo-ground    192.168.56.10  Ubuntu 24.04 + Docker: producer, signing station, distribution server
+#   eo-receiver  192.168.56.20  Ubuntu 24.04 + Python: two-layer verifier, SOC dashboard
+#   eo-attacker  192.168.56.66  Kali Linux (desktop): attack tooling
+#
+# Usage (from this folder):  vagrant up            # all three
+#                            vagrant up eo-ground  # one machine
+#                            vagrant ssh eo-receiver
+# Adapter 1 is Vagrant's NAT (internet for installs, vagrant ssh).
+# Adapter 2 is the lab network "eo-lab" (host-only, 192.168.56.0/24); promiscuous mode
+# is allowed on it so a real ARP-spoofing man-in-the-middle works between VMs.
+
+LAB_NET = "192.168.56"
+HOSTS = {
+  "eo-ground"   => "#{LAB_NET}.10",
+  "eo-receiver" => "#{LAB_NET}.20",
+  "eo-attacker" => "#{LAB_NET}.66",
+}
+
+Vagrant.configure("2") do |config|
+  config.vm.box_check_update = false
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+
+  # Lab name resolution on every machine.
+  hosts_script = HOSTS.map { |n, ip| "grep -q ' #{n}$' /etc/hosts || echo '#{ip} #{n}' >> /etc/hosts" }.join("\n")
+
+  # auto_config: false where the guest's network manager is set up by our own script (Kali).
+  def lab_nic(vm, ip, auto_config: true)
+    vm.network "private_network", ip: ip, auto_config: auto_config
+  end
+
+  # ---------------------------------------------------------------- ground segment
+  config.vm.define "eo-ground" do |m|
+    m.vm.box = "bento/ubuntu-24.04"
+    m.vm.hostname = "eo-ground"
+    lab_nic(m.vm, HOSTS["eo-ground"])
+    # The repository is shared read-only; services copy what they need at build time.
+    m.vm.synced_folder "..", "/opt/ttp", mount_options: ["ro"]
+    m.vm.provider "virtualbox" do |v|
+      v.name = "eo-ground"
+      # 1 vCPU on purpose. When the Windows hypervisor is active (WSL2, Docker Desktop,
+      # memory integrity), VirtualBox runs in NEM mode; with 2 vCPUs the Ubuntu 6.8 kernel's
+      # second CPU stalled and about 3 boots in 4 hung. With 1 vCPU: 6 of 6 boots passed.
+      v.cpus = 1
+      v.memory = 3072
+      v.linked_clone = true
+      v.customize ["modifyvm", :id, "--nicpromisc2", "allow-all"]
+      # No KVM paravirtual clock (the guest uses HPET); part of the tested configuration.
+      v.customize ["modifyvm", :id, "--paravirtprovider", "none"]
+    end
+    m.vm.provision "shell", inline: hosts_script
+    m.vm.provision "shell", path: "provision/common.sh"
+    m.vm.provision "shell", path: "provision/ground.sh"
+  end
+
+  # ---------------------------------------------------------------- receiver / SOC
+  config.vm.define "eo-receiver" do |m|
+    m.vm.box = "bento/ubuntu-24.04"
+    m.vm.hostname = "eo-receiver"
+    lab_nic(m.vm, HOSTS["eo-receiver"])
+    m.vm.synced_folder "..", "/opt/ttp", mount_options: ["ro"]
+    m.vm.provider "virtualbox" do |v|
+      v.name = "eo-receiver"
+      # 1 vCPU on purpose. When the Windows hypervisor is active (WSL2, Docker Desktop,
+      # memory integrity), VirtualBox runs in NEM mode; with 2 vCPUs the Ubuntu 6.8 kernel's
+      # second CPU stalled and about 3 boots in 4 hung. With 1 vCPU: 6 of 6 boots passed.
+      v.cpus = 1
+      v.memory = 3072
+      v.linked_clone = true
+      v.customize ["modifyvm", :id, "--nicpromisc2", "allow-all"]
+      # No KVM paravirtual clock (the guest uses HPET); part of the tested configuration.
+      v.customize ["modifyvm", :id, "--paravirtprovider", "none"]
+    end
+    m.vm.provision "shell", inline: hosts_script
+    m.vm.provision "shell", path: "provision/common.sh"
+    m.vm.provision "shell", path: "provision/receiver.sh"
+  end
+
+  # ---------------------------------------------------------------- attacker
+  # No access to the repository: the attacker only has what it can reach on the network.
+  config.vm.define "eo-attacker" do |m|
+    m.vm.box = "kalilinux/rolling"
+    m.vm.hostname = "eo-attacker"
+    # Vagrant cannot configure Kali's NetworkManager; attacker.sh sets the lab address.
+    lab_nic(m.vm, HOSTS["eo-attacker"], auto_config: false)
+    m.vm.provider "virtualbox" do |v|
+      v.name = "eo-attacker"
+      v.gui = true
+      v.cpus = 2
+      v.memory = 2048
+      v.customize ["modifyvm", :id, "--nicpromisc2", "allow-all"]
+      v.customize ["modifyvm", :id, "--vram", "128", "--graphicscontroller", "vmsvga"]
+    end
+    m.vm.provision "shell", inline: hosts_script
+    m.vm.provision "shell", path: "provision/attacker.sh", args: [HOSTS["eo-attacker"]]
+  end
+end

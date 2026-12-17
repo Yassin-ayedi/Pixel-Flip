@@ -1,0 +1,17 @@
+{
+  "manifest_version": 1,
+  "image_id": "scene_048",
+  "file_name": "scene_048.png",
+  "sha256": "507c281f2a386bbd9cf9a06650ee26ffd4da3190bc861807125e168d3fddeebc",
+  "size_bytes": 10655,
+  "metadata": {
+    "timestamp": "2026-10-13T03:00:00Z",
+    "sensor_id": "SAT-ALPHA-01",
+    "latitude": 34.74,
+    "longitude": 10.76,
+    "site_name": "Site d\u2019essai \u2013 zone c\u00f4ti\u00e8re, \u0645\u0646\u0637\u0642\u0629 \u0627\u062e\u062a\u0628\u0627\u0631"
+  },
+  "key_id": "sat-alpha-2026a",
+  "nonce": "f1c95d345b2aa7f8839064e5470f7696",
+  "signed_at": "2026-10-13T03:05:00Z"
+}

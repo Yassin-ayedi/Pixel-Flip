@@ -1,0 +1,182 @@
+# Trust the Pixel
+
+**Check where a satellite image comes from, and whether its pixels were edited or made by AI, before anyone acts on it.**
+
+Built by Team BitFlip for the IEEE TSYP14 Technical Challenge, Track 3 (*Ground Truth Under Attack*). Second place.
+
+![The security console during live traffic](docs/images/console.png)
+
+It runs on one laptop, on CPU, with public data and no special hardware. A ground station signs every satellite image, a receiver checks it in two layers, and a console shows an analyst one verdict per product, with a mask of the edited area.
+
+## Demo
+
+| | |
+|---|---|
+| ![Inspector during an attack](docs/images/console-attack-s2.png) | **A forged image with a valid signature.** An attacker stole the station's signing key and pasted a block into a real image. The signature passes, so the pixel detector takes over: the product is `SUSPECTED` and the edit is marked in red. |
+| ![The ten attacks on the kill chain](docs/images/attacks-kill-chain.png) | **Ten attacks, run live against our own system.** Each one is placed on the Cyber Kill Chain, with the step where the system stopped it. Nine were fully stopped; the request flood only partly. |
+
+Watch the two-minute highlights: [`docs/demo/highlights.mp4`](docs/demo/highlights.mp4) (the stolen-key forgery, and the attack that fools the AI but not the signing log).
+
+## What it does
+
+Every product gets one verdict:
+
+| Verdict | Meaning |
+|---|---|
+| `NOT_DETECTED` | The product passed every check, and no pixel evidence of an edit was found |
+| `REVIEW` | Something is odd (weak pixel evidence, a near-duplicate of an older image, an implausible location): an analyst should look |
+| `SUSPECTED` | The signature is valid, but the pixels show an edit; a mask marks the edited area |
+| `REJECTED` | The product failed a provenance check and was refused before any pixel was read |
+| `ALERT` | A system-level event, such as a signing key used where it should not be, or a tampered detector or configuration |
+
+Three mechanisms work together:
+
+1. **Provenance.** The sender signs a manifest that holds the image's SHA-256 hash and its metadata (Ed25519). The receiver runs 22 checks in a fixed order: format, signature, hash, metadata, replay.
+2. **Pixel forensics.** A signature cannot see an edit made *before* signing. An image-forensics model (a DINOv3 ConvNeXt-Tiny encoder with a U-Net decoder) scores the pixels and draws a mask of the edited area. It reads each image at its own resolution and never shrinks it.
+3. **Cross-checks.** Each accepted product is matched against the sender's signing log, so a stolen key shows up as `KEY_COMPROMISE`. A fingerprint catches old images sent again, the claimed location is checked, and the receiver pins its own model and configuration, so a tampered receiver stops instead of failing silently.
+
+![What happens to one image](docs/figures/pipeline.png)
+
+## Results
+
+Measured on the receiver virtual machine (1 vCPU, 3 GB RAM, CPU only).
+
+| Metric | Result |
+|---|---|
+| Detection, large images | AUC 0.987 / 0.995 / 0.971 on images like the training ones / from generators never seen / from places never seen; edit-mask F1 0.65 |
+| Detection, 64 px Sentinel-2 tiles | 99.4 % of splices and colour edits caught; copy-move 65 %, blur 24 % |
+| False alarms | 0.7 % on 22,000 unseen Sentinel-2 tiles; 1.1 % on one night of live traffic (11 of 1,021 images) |
+| Latency | 0.4 s for a 64 px tile, 3 s for 512 px, 10 s for about 1000 px |
+| Memory | 479 MB after loading, 847 MB peak |
+| Security overhead | 56 to 90 ms per product |
+| Attacks | Ten scenarios: nine fully stopped, the request flood only partly |
+
+The details are in four PDFs in [`reports/`](reports), also merged in `TrustThePixel_Phase2_Report.pdf`: overview, data and models, security assessment (threat model, Cyber Kill Chain, MITRE ATT&CK and ATLAS, 15 rated findings), and system and lab.
+
+## Set it up
+
+The system is a small lab of three virtual machines (a ground station, a receiver with the console, and a Kali attacker), described in [`lab/README.md`](lab/README.md).
+
+**You need**
+- A Windows 11 PC with VirtualBox 7.2, Vagrant 2.4 or later, Git for Windows (Git Bash) and Python 3.13. About 35 GB of free disk and 8 GB of RAM for the machines, plus 4 GB left free for Windows. The scenario scripts call Vagrant at `C:\Program Files\Vagrant`; on another system, change the `V=` line at the top of the scripts in `lab/scenarios/`.
+- The layer-2 model weights (step 3). They are not in this repository.
+- The GDD test images the ground station sends (step 2).
+
+**Steps**
+
+1. **Get the code and the Python packages.**
+   ```bash
+   git clone https://github.com/Yassin-ayedi/Pixel-Flip.git && cd Pixel-Flip
+   python -m pip install -r requirements.txt -r requirements-extra.txt
+   python -m pytest -q                        # optional: unit tests, 1-2 minutes
+   ```
+
+2. **Download the images.** The ground station sends test images from the Geospatial Deepfakes Dataset (GDD, Hugging Face `geodf/gdd`). Put them in `data/raw/gdd/`, keeping the folder layout: the files the lab uses are listed in `lab/services/ground/feed_images.txt` (only the `test/` part is needed, about 1,000 images). EuroSAT RGB ([Zenodo](https://zenodo.org/records/7711810)) is only needed for the 64 px tests and for training.
+
+3. **Get the model weights**, and place the file at `outputs/gdd/gdd_convnext_dinov3_v5.pt`.
+   - **If you saved them:** just copy the file there. This is the easy way, so keep it somewhere safe.
+   - **Otherwise train them** on a free Kaggle GPU (4 to 5 hours) with [`notebooks/kaggle_train_v5.ipynb`](notebooks/kaggle_train_v5.ipynb). It needs a Hugging Face token with access to Meta's DINOv3 weights, and the notebook's header lists the extra data to attach. The weights cannot be published here because of the DINOv3 licence.
+
+4. **Create the three machines** (the first time it downloads the boxes and takes 30 to 45 minutes):
+   ```bash
+   cd lab && vagrant up
+   ```
+
+5. **Start the ground station** (the producer sends one image every 30 s, and the signer signs it):
+   ```bash
+   vagrant ssh eo-ground -c "cd /opt/ttp/lab/services/ground && docker compose up -d --build"
+   ```
+
+6. **Enrol the station's public key on the receiver**, then **install the receiver and the console**:
+   ```bash
+   cd .. && python lab/scripts/enroll_key.py
+   cd lab
+   vagrant ssh eo-receiver -c "sudo bash /opt/ttp/lab/services/receiver/deploy.sh"
+   vagrant ssh eo-receiver -c "sudo bash /opt/ttp/lab/services/dashboard/deploy.sh"
+   ```
+   The receiver needs about 2 minutes to load the model.
+
+7. **Open the console** at `http://192.168.56.20:8000`. Products arrive and get their verdicts as they are analysed.
+
+8. **Attack it.** Run one scenario from the table below, or all of them (30 to 45 minutes):
+   ```bash
+   bash scenarios/run_all_tests.sh
+   ```
+   To start the next demo with a clean console: `bash scripts/reset_receiver_history.sh`. To stop everything: `vagrant halt`. To remove the machines: `vagrant destroy -f`.
+
+If a machine hangs at boot or the PC runs out of memory, see the notes in [`lab/README.md`](lab/README.md).
+
+## The ten attack scenarios
+
+| Scenario | Attack | Expected result |
+|---|---|---|
+| S1 | A mirror swaps the image in transit | `REJECTED` (`HASH_MISMATCH`) |
+| S2 | Image edited and signed with a stolen key | `SUSPECTED` by the detector |
+| S2+ | The same forgery, laundered; the key is then revoked | `KEY_COMPROMISE`, then `KEY_REVOKED` |
+| S3 | An old real image sent again | `REJECTED` (replay) or `REVIEW` (near-duplicate) |
+| S4 | The detector swapped for a blind one | the receiver halts (`DETECTOR_INTEGRITY`) |
+| S5 | Decompression bomb, corrupt and disguised files | `REJECTED`, the receiver keeps running |
+| S6 | A real image with a false location | `REVIEW` (`GEO_IMPLAUSIBLE`) |
+| S7 | A request flood on the product server | throttled (HTTP 429), partly absorbed |
+| S8 | Invisible noise that fools the detector | `NOT_DETECTED`, then `KEY_COMPROMISE` |
+| S9 | An insider edits the trusted-key list | the receiver halts (`CONFIG_TAMPERED`) |
+
+The scripts are in `lab/scenarios/`, one folder per scenario.
+
+## Use the checks without the lab
+
+**Check one signed image** with both layers:
+
+```bash
+python -m src.pipeline.analyze --image <image> --manifest <image_id>.manifest.json \
+  --config-dir <folder with trusted_keys.json, policy.json, ledger.json> \
+  --model outputs/gdd/gdd_convnext_dinov3_v5.pt --detector-config lab/services/receiver/detector.json \
+  --out <report folder>
+```
+
+You get the verdict, the reason codes, a mask of the edited area and an HTML report.
+
+**Run the provenance checks on their test cases** (13 attack scenes, 35 edge cases, 5 invariants):
+
+```bash
+cd src/security && python run_security_cases.py
+```
+
+The layer-1 module has its own guide: [`src/security/README.md`](src/security/README.md).
+
+## Repository layout
+
+```
+src/
+  security/      layer 1: the 22 checks, signing-log reconciliation, near-duplicate index, location check,
+                 model integrity, test cases and runner, beginner web guide
+  gdd/           training, evaluation and calibration of the layer-2 model
+  models/        the layer-2 model (pretrained encoder + U-Net decoder) and an earlier small U-Net
+  pipeline/      detector.py (reads an image at native size), analyze.py (both layers and the verdict)
+  forensics/     noise residuals, error-level analysis, image-laundering operations
+  preprocessing/ builds a tampered Sentinel-2 dataset (splice, copy-move, colour shift, blur, with exact masks)
+lab/             the three virtual machines, the ground station, the receiver and console, the ten attacks
+reports/         the four reports, as PDF
+docs/            images and the demo video used in this README
+notebooks/       Kaggle notebooks that train the layer-2 model
+tests/           pytest suite
+```
+
+`data/`, `models/` and `outputs/` are not versioned.
+
+## Limits
+
+* The detector alone can be fooled: invisible adversarial noise took a forgery's score from 1.00 to 0.00. The chain still caught it through the signing log, which is why the other layers exist.
+* False alarms depend on the imagery: 42 % on DOTA aerial images, about 5 % on Million-AID, 0 to 2 % on the images used in the lab.
+* On 64 px tiles, copy-moves (65 %) and blurs (24 %) are often missed; small objects copied inside the same image are caught only 36 % of the time.
+* If the sender's station is fully compromised, including its signing log, the log check no longer helps.
+* The lab runs on 1-vCPU machines, so a request flood only partly saturates it.
+* Signing keys are software keys. A real deployment would keep them in an HSM or TPM.
+
+## Data and licences
+
+Public data, downloaded separately: [EuroSAT RGB](https://zenodo.org/records/7711810) (MIT), the Geospatial Deepfakes Dataset GDD (CC-BY-4.0) with its xBD, fMoW, Million-AID, DOTA, INRIA and OrbitalNet images, and the WHU-RS19 and RSSCN7 aerial images. The xBD images are CC BY-NC-SA, so the test crops made from them are not included; `python -m src.security.generate_vhr_scenes` rebuilds them. The model builds on Meta's DINOv3, whose weights are not redistributed here.
+
+## Credits
+
+EuroSAT (Helber et al., 2019), built from Copernicus Sentinel-2 data. GDD (Arndt et al., 2026). DINOv3 (Meta, 2025). ConvNeXt, U-Net and EfficientNet are cited in report 2.

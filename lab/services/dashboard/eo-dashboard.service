@@ -1,0 +1,27 @@
+[Unit]
+Description=Trust the Pixel SOC dashboard (read-only view of receiver verdicts)
+After=network-online.target eo-receiver.service
+Wants=network-online.target
+
+[Service]
+User=eo-receiver
+Group=eo-receiver
+WorkingDirectory=/opt/eo-dashboard
+Environment=STATE_DIR=/var/lib/eo-receiver
+Environment=CONFIG_DIR=/etc/eo-receiver
+Environment=DIST_URL=http://eo-ground:8080/products/
+Environment=MODEL=/opt/eo-receiver/model/gdd_convnext_dinov3_v5.pt
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/venv/bin/uvicorn dashboard:app --host 0.0.0.0 --port 8000 --no-access-log
+# Higher CPU priority than the receiver's model, so pages and images answer at once.
+Nice=-5
+CPUWeight=1000
+Restart=on-failure
+RestartSec=5
+# Read-only on everything: the dashboard never changes verdicts, ledger or trust store.
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

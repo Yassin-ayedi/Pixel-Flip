@@ -1,0 +1,9 @@
+# Only the code the ground image needs; keeps data/ and outputs/ out of the build context.
+*
+!src/
+!lab/services/ground/producer.py
+!lab/services/ground/signer.py
+!lab/services/ground/feed_images.txt
+**/__pycache__
+src/security/test_data
+src/security/test_results

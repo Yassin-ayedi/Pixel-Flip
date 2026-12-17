@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EO-RX Integrity Monitor</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="ident">
+    <span class="sys">EO-RX</span>
+    <span class="title">PRODUCT INTEGRITY MONITOR</span>
+    <span class="dim">STN eo-receiver · 192.168.56.20</span>
+  </div>
+  <div class="bar-right">
+    <span class="lamp" id="lamp-link"><i></i>DIST LINK</span>
+    <span class="lamp" id="lamp-stream"><i></i>TLM STREAM</span>
+    <span class="utc"><span class="dim">UTC</span> <b id="utc">----</b></span>
+  </div>
+</header>
+
+<section class="tlm" aria-label="Telemetry summary">
+  <div><label>PRODUCTS RX</label><b id="t-total">--</b></div>
+  <div><label>NOMINAL</label><b id="t-ok" class="c-nom">--</b></div>
+  <div><label>ALARMS</label><b id="t-alarm" class="c-alm">--</b></div>
+  <div><label>FLAG RATE</label><b id="t-rate">--</b></div>
+  <div><label>PROC TIME μ / P95</label><b id="t-time">--</b></div>
+  <div><label>LEDGER</label><b id="t-ledger">--</b></div>
+  <div><label>LAST RX</label><b id="t-age">--</b></div>
+</section>
+
+<main class="console">
+  <section class="pane chain">
+    <h2>PROCESSING CHAIN</h2>
+    <ol class="stages" id="stages"></ol>
+    <h2 class="sub">COVERAGE · AOI 48.2N 11.6E</h2>
+    <canvas id="map" width="300" height="230" aria-label="Acquisition positions of received products"></canvas>
+    <div class="legend">
+      <span><i class="sw nom"></i>NOMINAL</span><span><i class="sw wrn"></i>REVIEW / SUSPECT</span><span><i class="sw alm"></i>REJECTED</span>
+    </div>
+  </section>
+
+  <section class="pane log">
+    <h2>PRODUCT LOG <span class="dim" id="log-count"></span></h2>
+    <div class="scroll">
+      <table>
+        <thead><tr>
+          <th>RX UTC</th><th>PRODUCT ID</th><th>STATUS</th><th>L1 PROV</th>
+          <th class="r">L2 SCORE</th><th class="r">PROC ms</th><th>SENSOR</th><th>KEY</th>
+        </tr></thead>
+        <tbody id="log"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="pane alarms">
+    <h2>ALARMS <span class="dim" id="alm-count"></span><button id="ack-all" class="btn">ACK ALL</button></h2>
+    <div class="scroll"><ol id="alarms"></ol></div>
+    <p class="dim empty" id="alm-empty">NO ACTIVE ALARMS</p>
+  </section>
+
+  <section class="pane inspector">
+    <h2>PRODUCT INSPECTOR <span id="i-id" class="hl"></span></h2>
+    <div class="insp-body" id="insp-empty"><p class="dim">SELECT A PRODUCT IN THE LOG OR ALARM LIST</p></div>
+    <div class="insp-body" id="insp" hidden>
+      <div class="frames">
+        <figure><img id="i-img" alt="received image"><figcaption id="i-img-cap">RX IMAGE</figcaption></figure>
+        <figure><img id="i-ov" alt="layer 2 flagged regions"><figcaption id="i-ov-cap">L2 MASK</figcaption></figure>
+      </div>
+      <div class="mid">
+        <h3>ASSESSMENT</h3>
+        <p id="i-expl" class="expl"></p>
+        <div id="i-codes"></div>
+        <a id="i-report" target="_blank" rel="noopener">FULL FORENSIC REPORT ›</a>
+        <dl class="fields" id="i-fields"></dl>
+      </div>
+      <div class="checks">
+        <h3>L1 CHECKS <span class="dim" id="i-checks-sum"></span></h3>
+        <ul id="i-checks"></ul>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

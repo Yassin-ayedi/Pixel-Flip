@@ -1,0 +1,4 @@
+# Needed on top of requirements.txt for the layer-2 detector.
+transformers==5.4.0        # DINOv3 ConvNeXt encoder (the receiver pins this version)
+matplotlib
+pillow

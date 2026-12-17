@@ -1,0 +1,17 @@
+{
+  "manifest_version": 1,
+  "image_id": "scene_025",
+  "image_id": "scene_125",
+  "file_name": "scene_025.png",
+  "sha256": "8f79b3c650f6cc0795ce4a869f2919f189ced5f36fc503b0c3d060e1f975f2d4",
+  "size_bytes": 8133,
+  "metadata": {
+    "timestamp": "2026-10-13T03:00:00Z",
+    "sensor_id": "SAT-ALPHA-01",
+    "latitude": 36.8,
+    "longitude": 10.8
+  },
+  "key_id": "sat-alpha-2026a",
+  "nonce": "7fc76cebcce58541f114d7e4b4712fa2",
+  "signed_at": "2026-10-13T03:05:00Z"
+}

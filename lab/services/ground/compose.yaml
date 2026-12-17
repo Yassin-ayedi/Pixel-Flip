@@ -1,0 +1,43 @@
+# Ground segment on eo-ground: producer -> signing station -> distribution server.
+#   cd /opt/ttp/lab/services/ground && docker compose up -d --build
+#   docker compose logs -f
+name: eo-ground
+
+services:
+  producer:
+    build: &app
+      context: ../../..
+      dockerfile: lab/services/ground/Dockerfile
+    image: eo-ground-app
+    command: python -u lab/services/ground/producer.py
+    environment:
+      INTERVAL: "30"        # images up to 1023 px take ~16 s each on the 1-vCPU receiver
+    volumes:
+      - ../../../data/raw/gdd:/data/gdd:ro      # phase 2 feed (feed_images.txt)
+      - spool:/spool
+    restart: unless-stopped
+
+  signer:
+    image: eo-ground-app
+    depends_on: [producer]
+    command: python -u lab/services/ground/signer.py
+    volumes:
+      - spool:/spool
+      - dist:/dist
+      - keys:/keys          # private key: only this container mounts it
+    restart: unless-stopped
+
+  distribution:
+    image: nginx:1.27-alpine
+    depends_on: [signer]
+    ports:
+      - "8080:8080"
+    volumes:
+      - dist:/dist:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+
+volumes:
+  spool:
+  dist:
+  keys:
