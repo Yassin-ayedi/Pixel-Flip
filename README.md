@@ -53,6 +53,41 @@ Measured on the receiver virtual machine (1 vCPU, 3 GB RAM, CPU only).
 
 The details are in four PDFs in [`reports/`](reports), also merged in `TrustThePixel_Phase2_Report.pdf`: overview, data and models, security assessment (threat model, Cyber Kill Chain, MITRE ATT&CK and ATLAS, 15 rated findings), and system and lab.
 
+## The detector in detail (layer 2)
+
+![The layer-2 model](docs/images/model-architecture.png)
+
+**Architecture** (`src/models/enc_unet.py`, `EncUNet`, 32.3 M parameters, 123 MB). The encoder is a **DINOv3 ConvNeXt-Tiny** pretrained on 1.7 billion web images (4 stages, strides 4 to 32, 96 to 768 channels). The decoder is a **U-Net**: bilinear upsampling from stride 32 back to 1, with a skip connection and two 3×3 conv-BN-ReLU blocks at each stage. Strides 16, 8 and 4 take their skip from the encoder; stride 1 takes it from a small full-resolution convolutional branch on the input, because generation traces live in the finest detail. A 1×1 convolution gives the **edit mask** at the image's own size. The **image label** (authentic / edited / AI-made) comes from an MLP over the concatenation of the stage-4 mean and max pooling (2 × 768 values) and the max and mean of the mask logits, so the class decision also sees the mask. Input is RGB only: an earlier 7-channel variant (RGB + 3 SRM noise residuals + ELA) scored lower (AUC 0.92 against 0.96) and is kept in `src/models/forensic_unet.py` for comparison.
+
+**Training** (`src/gdd/train_gdd.py`, `notebooks/kaggle_train_v5.ipynb`). The loss is cross-entropy on the label, plus binary cross-entropy on the mask for authentic and edited images, plus Dice on the mask for edited images. AdamW (weight decay 1e-4), learning rate 1e-3 for the decoder and heads, cosine schedule, batch 16, 256 px crops. The encoder is frozen for 2 epochs, then unfrozen at 1/100 of the learning rate after a one-epoch linear warm-up (without the warm-up, training collapsed at the unfreeze). Every training image, real or fake, gets a random zoom of ×0.5 to ×3 with probability 0.5 (so that resampling smoothness cannot mean "fake") and random JPEG compression, resize, noise and blur. Model selection uses validation AUC and mask IoU on GDD and EuroSAT together; early stopping with patience 6 (stopped at epoch 24, best epoch 18). About 4 to 5 hours on a free Kaggle GPU. Seed 0.
+
+**Data.** GDD training split (5,000 real, 5,000 AI-made, 1,410 edited with masks), 5,000 real EuroSAT tiles, 3,805 real aerial images, and 3,000 forged EuroSAT tiles with masks. Held out of training and used only for testing: the edit type *object splice*, three image generators (RSPaint, SD3.5 Medium, GeoSynth), and three image sources (OrbitalNet, DOTA, INRIA).
+
+**Inference** (`src/pipeline/detector.py`). Images are never resized. A 64 × 64 image is read whole and scored `1 - P(authentic)` (review 0.25, alarm 0.30). Any other size is cut into 256 px tiles on a grid (the last row and column move back to end at the edge), the tile masks are stitched, and the image score is `max(mean over tiles of P(AI-made), max over tiles of P(edited))` (review 0.66, alarm 0.93). The thresholds are quantiles of real validation images (5 % and 2 % false-alarm levels), never tuned on test data; they live in `lab/services/receiver/detector.json` and are recalculated by `src/pipeline/calibrate_detector.py`.
+
+**Model history.** Each step changed one thing. AUC is on three GDD test sets: images like the training ones, generators never seen, places never seen. Mask F1 is the pixel F1 at 0.5 on the edit types seen in training.
+
+| Model | What changed | AUC (same / new generators / new places) | Mask F1 |
+|---|---|---|---|
+| v1 | small U-Net (1.1 M parameters), GDD only | 0.863 / 0.973 / 0.812 | n/a |
+| v2 | + 5,000 real EuroSAT tiles | 0.858 / 0.982 / 0.845 | n/a |
+| v3 | + 3,805 real aerial images | 0.874 / 0.982 / 0.884 | 0.18 |
+| v4a | EfficientNet-B0 encoder (6 M) + zoom augmentation | 0.932 / 0.975 / 0.868 | 0.44 |
+| v4b | DINOv3 ConvNeXt-Tiny encoder (32 M) + zoom augmentation | 0.970 / 0.988 / 0.941 | 0.59 |
+| **v5 (final)** | + 3,000 forged EuroSAT tiles | **0.987 / 0.995 / 0.971** | **0.64** |
+
+v1 to v4 had only seen *real* EuroSAT tiles and learned "a small Sentinel-2 tile is real": their AUC on forged EuroSAT tiles was 0.50 to 0.60. Adding forged tiles in v5 brings it to 0.82 (the original small Phase 1 model, trained only on EuroSAT, reaches 0.90 there), while v5 is also the best on every large-image test set.
+
+**Detection by edit type** (500 edited test images, receiver alarm level; real images flagged: 2.3 % on places like the training ones):
+
+| Edit | Caught | | Edit | Caught |
+|---|---|---|---|---|
+| Splice (block from another image) | 100 % | | Object copy-move (small object copied inside the image) | **36 %** |
+| Object splice (held out of training) | 78 % | | Simple copy-move | 87 % |
+| Inpainting (repainted area) | 76 % | | Fully regenerated image | 88 % |
+
+AI-made images: 86.8 % caught from the generators seen in training, 81.2 % from generators never seen. Overall, 77.6 % of the edited images reach the alarm level and 82.6 % reach review or alarm.
+
 ## Set it up
 
 The system is a small lab of three virtual machines (a ground station, a receiver with the console, and a Kali attacker), described in [`lab/README.md`](lab/README.md).
