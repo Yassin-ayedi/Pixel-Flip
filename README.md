@@ -2,13 +2,29 @@
 
 **Check where a satellite image comes from, and whether its pixels were edited or made by AI, before anyone acts on it.**
 
-Built by Team BitFlip for the IEEE TSYP14 Technical Challenge, Track 3 (*Ground Truth Under Attack*). Second place.
+Team BitFlip · IEEE TSYP14 Technical Challenge, Track 3 (*Ground Truth Under Attack*) · second place
 
-![The security console during live traffic](docs/images/console.png)
+![From the satellite to the analyst: ground station, receiver, analyst console](docs/images/story.png)
 
-It runs on one laptop, on CPU, with public data and no special hardware. A ground station signs every satellite image, a receiver checks it in two layers, and a console shows an analyst one verdict per product, with a mask of the edited area.
+## The story
+
+Right now a satellite is passing overhead, photographing the planet. Climate scientists watch floods and fires in its pictures. Farmers and food agencies read crop health from them. Rescue teams choose which road to take after a hurricane. Armies decide where to send their soldiers. All of them have one thing in common: they do not go there to check. They believe the picture.
+
+In 2019 the US military's imagery agency warned that an adversary could plant a fake bridge in satellite images. An army that trusts that picture sends its trucks to a bridge that does not exist. So the question is not only *what did the satellite see*, but **can we trust the pixel?**
+
+Our answer follows one image on its way to the analyst:
+
+1. **The ground station signs it.** It fingerprints the pixels (SHA-256: change one pixel and the hash changes), signs the fingerprint with its own secret key (Ed25519) and writes it in a signing log.
+2. **The receiver asks two questions.** *Layer 1:* is this the image the station sent? Twenty-two checks on the file, the signature, the history and the place, before any model looks at it. *Layer 2:* do the pixels look edited? An AI detector reads the image itself and draws a mask of what it thinks was changed.
+3. **The analyst sees one verdict, with the reason**: the image, the mask, and why.
+
+Then we attacked it ourselves, ten ways, from a Kali Linux machine, and recorded each attack. A forger who stole the station's key passes layer 1, so layer 2 finds the pasted block. We even fooled our own AI with invisible noise, and the signing log raised the alarm 84 seconds later. No single defence caught every attack; together, nine of the ten were fully stopped, and the tenth (a request flood) only partly.
+
+Everything runs on one laptop, on CPU, with public data and no special hardware.
 
 ## Demo
+
+![The security console during live traffic](docs/images/console.png)
 
 | | |
 |---|---|
@@ -57,7 +73,7 @@ The details are in four PDFs in [`reports/`](reports), also merged in `TrustTheP
 
 ![The layer-2 model](docs/images/model-architecture.png)
 
-**Architecture** (`src/models/enc_unet.py`, `EncUNet`, 32.3 M parameters, 123 MB). The encoder is a **DINOv3 ConvNeXt-Tiny** pretrained on 1.7 billion web images (4 stages, strides 4 to 32, 96 to 768 channels). The decoder is a **U-Net**: bilinear upsampling from stride 32 back to 1, with a skip connection and two 3×3 conv-BN-ReLU blocks at each stage. Strides 16, 8 and 4 take their skip from the encoder; stride 1 takes it from a small full-resolution convolutional branch on the input, because generation traces live in the finest detail. A 1×1 convolution gives the **edit mask** at the image's own size. The **image label** (authentic / edited / AI-made) comes from an MLP over the concatenation of the stage-4 mean and max pooling (2 × 768 values) and the max and mean of the mask logits, so the class decision also sees the mask. Input is RGB only: an earlier 7-channel variant (RGB + 3 SRM noise residuals + ELA) scored lower (AUC 0.92 against 0.96) and is kept in `src/models/forensic_unet.py` for comparison.
+**Architecture** (`src/models/enc_unet.py`, `EncUNet`, 32.3 M parameters, 123 MB). The encoder is a **pretrained DINOv3 ConvNeXt-Tiny**, trained on 1.7 billion web images before it ever saw a satellite, (4 stages, strides 4 to 32, 96 to 768 channels). The decoder is a **U-Net**: bilinear upsampling from stride 32 back to 1, with a skip connection and two 3×3 conv-BN-ReLU blocks at each stage. Strides 16, 8 and 4 take their skip from the encoder; stride 1 takes it from a small full-resolution convolutional branch on the input, because generation traces live in the finest detail. A 1×1 convolution gives the **edit mask** at the image's own size. The **image label** (authentic / edited / AI-made) comes from an MLP over the concatenation of the stage-4 mean and max pooling (2 × 768 values) and the max and mean of the mask logits, so the class decision also sees the mask. Input is RGB only: an earlier 7-channel variant (RGB + 3 SRM noise residuals + ELA) scored lower (AUC 0.92 against 0.96) and is kept in `src/models/forensic_unet.py` for comparison.
 
 **Training** (`src/gdd/train_gdd.py`, `notebooks/kaggle_train_v5.ipynb`). The loss is cross-entropy on the label, plus binary cross-entropy on the mask for authentic and edited images, plus Dice on the mask for edited images. AdamW (weight decay 1e-4), learning rate 1e-3 for the decoder and heads, cosine schedule, batch 16, 256 px crops. The encoder is frozen for 2 epochs, then unfrozen at 1/100 of the learning rate after a one-epoch linear warm-up (without the warm-up, training collapsed at the unfreeze). Every training image, real or fake, gets a random zoom of ×0.5 to ×3 with probability 0.5 (so that resampling smoothness cannot mean "fake") and random JPEG compression, resize, noise and blur. Model selection uses validation AUC and mask IoU on GDD and EuroSAT together; early stopping with patience 6 (stopped at epoch 24, best epoch 18). About 4 to 5 hours on a free Kaggle GPU. Seed 0.
 
