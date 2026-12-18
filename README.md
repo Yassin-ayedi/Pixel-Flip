@@ -126,7 +126,7 @@ A small lab of three virtual machines: a ground station, a receiver with the con
 
 2. **Images.** Download GDD (Hugging Face `geodf/gdd`) into `data/raw/gdd/`, keeping its layout. The lab only uses the `test/` files listed in `lab/services/ground/feed_images.txt` (about 1,000 images).
 
-3. **Weights.** Put `gdd_convnext_dinov3_v5.pt` in `outputs/gdd/`. They are not in this repo (DINOv3 licence): copy yours, or retrain on a free Kaggle GPU (4 to 5 hours) with [`notebooks/kaggle_train_v5.ipynb`](notebooks/kaggle_train_v5.ipynb). That needs a Hugging Face token with DINOv3 access.
+3. **Weights.** Put `gdd_convnext_dinov3_v5.pt` in `outputs/gdd/`. They are not in this repo: copy yours, or retrain on a free Kaggle GPU (4 to 5 hours) with [`notebooks/kaggle_train_v5.ipynb`](notebooks/kaggle_train_v5.ipynb). That needs a Hugging Face token with DINOv3 access.
 
 4. **Create the machines** (30 to 45 minutes the first time):
    ```bash
@@ -215,11 +215,21 @@ tests/           pytest suite
 * A fully compromised ground station, signing log included, defeats the log check.
 * Keys are software keys; a real deployment would use an HSM or TPM.
 
-## Data and licences
+## Data, encoder and licences
 
-* Public data, downloaded separately: [EuroSAT RGB](https://zenodo.org/records/7711810) (MIT), GDD (CC-BY-4.0), WHU-RS19, RSSCN7.
-* The xBD images are CC BY-NC-SA, so test crops made from them are not included; `python -m src.security.generate_vhr_scenes` rebuilds them.
-* The model weights are not redistributed (Meta DINOv3 licence).
+Everything is downloaded separately.
+
+| What | Source | Licence | Used for |
+|---|---|---|---|
+| Encoder: DINOv3 ConvNeXt-Tiny | [Meta, Hugging Face](https://huggingface.co/facebook/dinov3-convnext-tiny-pretrain-lvd1689m) | [DINOv3 licence](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md) | Pretrained start of the model |
+| GDD (real, AI-made and edited images) | [Hugging Face `geodf/gdd`](https://huggingface.co/datasets/geodf/gdd) | CC-BY-4.0; source images keep their own terms | Training and testing |
+| Inside GDD: fMoW, Million-AID, xBD | through GDD | xBD is CC BY-NC-SA (non-commercial) | Training places |
+| Inside GDD: DOTA, INRIA, OrbitalNet | through GDD | their own terms | Test-only places |
+| EuroSAT RGB | [Zenodo 7711810](https://zenodo.org/records/7711810) | MIT | 64 px tiles |
+| Forged EuroSAT tiles | built by `src/preprocessing/build_tampered_eurosat.py` | from EuroSAT | Edit examples with masks |
+| WHU-RS19, RSSCN7 | academic aerial image sets | check their terms | Extra real images |
+
+Because of the training data, use a trained model for research and non-commercial work only. The DINOv3 licence also excludes military use. Test crops made from xBD are not in this repo; `python -m src.security.generate_vhr_scenes` rebuilds them.
 
 ## Credits
 
