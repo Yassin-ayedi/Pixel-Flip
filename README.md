@@ -125,8 +125,11 @@ A small lab of three virtual machines: a ground station, a receiver with the con
    ```
 
 2. **Images.** Download GDD (Hugging Face `geodf/gdd`) into `data/raw/gdd/`, keeping its layout. The lab only uses the `test/` files listed in `lab/services/ground/feed_images.txt` (about 1,000 images).
+   ```bash
+   hf download geodf/gdd --repo-type dataset --include "test/*" --local-dir data/raw/gdd
+   ```
 
-3. **Weights.** Put `gdd_convnext_dinov3_v5.pt` in `outputs/gdd/`. They are not in this repo: copy yours, or retrain on a free Kaggle GPU (4 to 5 hours) with [`notebooks/kaggle_train_v5.ipynb`](notebooks/kaggle_train_v5.ipynb). That needs a Hugging Face token with DINOv3 access.
+3. **Weights.** Put `gdd_convnext_dinov3_v5.pt` in `outputs/gdd/`. They are not in this repo: copy yours, or [train them](#train-the-model-yourself).
 
 4. **Create the machines** (30 to 45 minutes the first time):
    ```bash
@@ -155,6 +158,29 @@ A small lab of three virtual machines: a ground station, a receiver with the con
    Clean console for a new demo: `bash scripts/reset_receiver_history.sh`. Stop: `vagrant halt`. Remove: `vagrant destroy -f`.
 
 Boot problems or low memory: see [`lab/README.md`](lab/README.md).
+
+## Train the model yourself
+
+The notebook downloads GDD's training images and the encoder itself. You prepare the rest once:
+
+1. **EuroSAT tiles.** Unzip EuroSAT into `data/raw/eurosat/EuroSAT_RGB/`, then build the forged set:
+   ```bash
+   python -m src.preprocessing.build_tampered_eurosat --n_sources 5000   # writes data/processed/eurosat_tampered.npz
+   ```
+2. **Aerial images.** `pip install datasets`, then run this from the repository root:
+   ```python
+   from pathlib import Path
+   from datasets import load_dataset
+   for repo, name in [("jonathan-roberts1/WHU-RS19", "whurs19"), ("jonathan-roberts1/RSSCN7", "rsscn7")]:
+       out = Path("data/raw/aerial_reals") / name
+       out.mkdir(parents=True, exist_ok=True)
+       for i, row in enumerate(load_dataset(repo, split="train")):
+           row["image"].convert("RGB").save(out / f"{i:05d}.jpg", quality=95)
+   ```
+3. **Kaggle.** Upload a private dataset holding the `whurs19/` and `rsscn7/` folders and `eurosat_tampered.npz`.
+4. **Run** [`notebooks/kaggle_train_v5.ipynb`](notebooks/kaggle_train_v5.ipynb) with that dataset attached, GPU and internet on, and a `HF_TOKEN` secret that has access to DINOv3 and GDD. About 4 to 5 hours.
+
+A new run will not match the published numbers exactly.
 
 ## The ten attack scenarios
 
@@ -219,15 +245,24 @@ tests/           pytest suite
 
 Everything is downloaded separately.
 
-| What | Source | Licence | Used for |
+| What | Get it from | Licence | Used for |
 |---|---|---|---|
-| Encoder: DINOv3 ConvNeXt-Tiny | [Meta, Hugging Face](https://huggingface.co/facebook/dinov3-convnext-tiny-pretrain-lvd1689m) | [DINOv3 licence](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md) | Pretrained start of the model |
-| GDD (real, AI-made and edited images) | [Hugging Face `geodf/gdd`](https://huggingface.co/datasets/geodf/gdd) | CC-BY-4.0; source images keep their own terms | Training and testing |
-| Inside GDD: fMoW, Million-AID, xBD | through GDD | xBD is CC BY-NC-SA (non-commercial) | Training places |
-| Inside GDD: DOTA, INRIA, OrbitalNet | through GDD | their own terms | Test-only places |
+| Encoder: DINOv3 ConvNeXt-Tiny | [Hugging Face](https://huggingface.co/facebook/dinov3-convnext-tiny-pretrain-lvd1689m) (accept Meta's terms) | [DINOv3 licence](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md) | Pretrained start |
+| GDD | [Hugging Face](https://huggingface.co/datasets/geodf/gdd) (accept the terms) | CC-BY-4.0; source images keep their own | Training, testing, lab feed |
 | EuroSAT RGB | [Zenodo 7711810](https://zenodo.org/records/7711810) | MIT | 64 px tiles |
-| Forged EuroSAT tiles | built by `src/preprocessing/build_tampered_eurosat.py` | from EuroSAT | Edit examples with masks |
-| WHU-RS19, RSSCN7 | academic aerial image sets | check their terms | Extra real images |
+| WHU-RS19 (1,005 images) | [Hugging Face copy](https://huggingface.co/datasets/jonathan-roberts1/WHU-RS19), [original page](https://captain-whu.github.io/BED4RS) | unclear | Extra real images |
+| RSSCN7 (2,800 images) | [Hugging Face copy](https://huggingface.co/datasets/jonathan-roberts1/RSSCN7), [original page](https://github.com/palewithout/RSSCN7) | research and academic use | Extra real images |
+
+GDD already contains the sources below, so there is nothing more to download. Their original pages:
+
+| Source | Licence | Used in GDD for |
+|---|---|---|
+| [fMoW](https://github.com/fMoW/dataset) | fMoW Challenge Public License | training places |
+| [Million-AID](https://captain-whu.github.io/DiRS) | see its page | training places |
+| [xBD](https://www.xview2.org) | CC BY-NC-SA (non-commercial) | training places |
+| [DOTA](https://captain-whu.github.io/DOTA/) | academic use only | test-only places |
+| [INRIA Aerial Image Labeling](https://project.inria.fr/aerialimagelabeling/) | see its page | test-only places |
+| [ORBITaL-Net](https://plus.figshare.com/articles/dataset/ORBITaL-Net_Training_Library_for_Building_Extraction/25282225) | see its page | test-only places |
 
 Because of the training data, use a trained model for research and non-commercial work only. The DINOv3 licence also excludes military use. Test crops made from xBD are not in this repo; `python -m src.security.generate_vhr_scenes` rebuilds them.
 
