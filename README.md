@@ -24,6 +24,8 @@ It runs on one laptop, on CPU, with public data.
 
 ## Demo
 
+**[Try the detector online](https://huggingface.co/spaces/yAissin/pixel-flip)** · **[Download the trained model](https://huggingface.co/yAissin/pixel-flip)**
+
 ![The security console during live traffic](docs/images/console.png)
 
 | | |
